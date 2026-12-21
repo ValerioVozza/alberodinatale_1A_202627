@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Albero di Natale 3D</title>
+<meta name="claude:search" content="Un albero di Natale in 3D da ruotare e ingrandire con il mouse o il dito, in una notte innevata. Ha luci intermittenti, palline lucide, una stella dorata che brilla e regali alla base. Si possono accendere e spegnere luci, neve e rotazione automatica. Toccando un regalo parte una lotteria: il pacco si apre e ne esce una carta premio animata con simbolo, rarità e coriandoli. Scena natalizia interattiva fatta con Three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07142b;--ink:#f4f1e8;--gold:#ffcc4d;--red:#d7263d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#scene{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+header{position:fixed;top:0;left:0;right:0;padding:20px 24px;pointer-events:none;text-align:center}
+h1{margin:0;font:700 clamp(36px,7vw,64px)/1.05 "Mountains of Christmas",serif;color:var(--gold);text-shadow:0 0 24px rgba(255,204,77,.45)}
+header p{margin:4px 0 0;font-size:15px;opacity:.75}
+nav{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px)}
+nav button{min-height:44px;padding:0 18px;border-radius:22px;border:1.5px solid rgba(255,204,77,.55);background:rgba(7,20,43,.7);color:var(--ink);font:800 15px Nunito,sans-serif;cursor:pointer;backdrop-filter:blur(6px)}
+nav button[aria-pressed=true]{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+nav button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:800;opacity:.7}
+[hidden]{display:none!important}
+#win{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(3,8,20,.6);perspective:1000px}
+#card{--c:#ffcc4d;position:relative;width:min(340px,88vw);padding:24px 22px 20px;border-radius:24px;text-align:center;background:linear-gradient(160deg,#13295a,#07142b 70%);border:2px solid var(--c);box-shadow:0 0 70px color-mix(in srgb,var(--c) 45%,transparent),inset 0 0 40px color-mix(in srgb,var(--c) 12%,transparent);transform-style:preserve-3d}
+#rar{display:inline-block;padding:4px 12px;border-radius:12px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);font-weight:800;font-size:14px}
+.sym{position:relative;width:132px;height:132px;margin:18px auto 14px;display:grid;place-items:center}
+.sym::before{content:"";position:absolute;inset:-26px;border-radius:50%;background:repeating-conic-gradient(color-mix(in srgb,var(--c) 40%,transparent) 0 10deg,transparent 10deg 24deg);mask:radial-gradient(circle,#000 30%,transparent 70%);animation:spin 9s linear infinite}
+.sym span{position:relative;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),var(--c);display:grid;place-items:center;color:#07142b;box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 30%,transparent);animation:pop 1.6s ease-in-out infinite alternate}
+.sym svg{width:78px;height:78px}
+#card h2{margin:0;font:800 clamp(22px,5.5vw,26px)/1.15 Nunito,sans-serif;color:#fff}
+#psub{margin:6px 0 0;color:var(--c);font:700 30px/1.1 "Mountains of Christmas",serif}
+.note{margin:14px 0 16px;font-size:13px;opacity:.7}
+#chiudi{min-height:44px;padding:0 26px;border:0;border-radius:22px;background:var(--c);color:#07142b;font:800 16px Nunito,sans-serif;cursor:pointer}
+#chiudi:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#confetti{position:fixed;inset:0;z-index:11;pointer-events:none;width:100%;height:100%}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{to{transform:scale(1.06)}}
+</style>
+<canvas id="scene"></canvas>
+<div id="load">Accendo le luci…</div>
+<header>
+  <h1>Buon Natale</h1>
+  <p>Tocca un regalo per scoprire il tuo premio · trascina per ruotare</p>
+</header>
+<div id="win" hidden>
+  <div id="card" role="dialog" aria-modal="true" aria-labelledby="ptit">
+    <div id="rar"></div>
+    <div class="sym"><span id="sym"></span></div>
+    <h2 id="ptit"></h2>
+    <p id="psub"></p>
+    <p class="note">Mostra questa schermata in salone · <span id="pdate"></span></p>
+    <button id="chiudi">Chiudi</button>
+  </div>
+</div>
+<canvas id="confetti"></canvas>
+<nav>
+  <button id="bLuci" aria-pressed="true">Luci</button>
+  <button id="bNeve" aria-pressed="true">Neve</button>
+  <button id="bGira" aria-pressed="true">Rotazione</button>
+</nav>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+{
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07142b);
+scene.fog = new THREE.FogExp2(0x07142b, 0.045);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 3.6, 11);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 2.6, 0);
+controls.enableDamping = true;
+controls.minDistance = 5;
+controls.maxDistance = 20;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.autoRotate = !reduce;
+controls.autoRotateSpeed = 0.8;
+controls.enablePan = false;
+
+// Luci di scena
+scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a2238, 0.55));
+const moon = new THREE.DirectionalLight(0xbcd4ff, 0.9);
+moon.position.set(-6, 10, 6);
+moon.castShadow = true;
+moon.shadow.mapSize.set(1024, 1024);
+Object.assign(moon.shadow.camera, { left: -6, right: 6, top: 8, bottom: -2 });
+scene.add(moon);
+const warm = new THREE.PointLight(0xffb357, 6, 8, 1.6);
+warm.position.set(0, 2.4, 0);
+scene.add(warm);
+
+// Terreno innevato
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(14, 64),
+  new THREE.MeshStandardMaterial({ color: 0xe8eef8, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Tronco
+const trunk = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.28, 0.38, 1, 16),
+  new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 0.9 })
+);
+trunk.position.y = 0.5;
+trunk.castShadow = true;
+scene.add(trunk);
+
+// Chioma: strati di coni con bordi frastagliati
+const BASE = 0.7, TOP = 5.3;
+const radiusAt = y => 2.3 * (1 - (y - BASE) / (TOP - BASE)) + 0.08;
+const greens = [0x0f5a2e, 0x13693a, 0x177a42, 0x1b8a4a];
+const layers = 7;
+for (let i = 0; i < layers; i++) {
+  const t = i / layers;
+  const y0 = BASE + t * (TOP - BASE - 0.5);
+  const r = radiusAt(y0) + 0.35;
+  const h = 1.5 - t * 0.5;
+  const geo = new THREE.ConeGeometry(r, h, 40, 6, true);
+  const pos = geo.attributes.position;
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k), z = pos.getZ(k), yy = pos.getY(k);
+    const a = Math.atan2(z, x);
+    const edge = (0.5 - yy / h);              // 0 in cima, 1 in fondo
+    const n = 1 + edge * 0.12 * Math.sin(a * 13 + i) + (Math.random() - 0.5) * 0.06 * edge;
+    pos.setXYZ(k, x * n, yy - edge * 0.12 * Math.abs(Math.sin(a * 6.5 + i)), z * n);
+  }
+  geo.computeVertexNormals();
+  const cone = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: greens[i % greens.length], roughness: 0.75, flatShading: true, side: THREE.DoubleSide
+  }));
+  cone.position.y = y0 + h / 2;
+  cone.rotation.y = i * 0.7;
+  cone.castShadow = true;
+  cone.receiveShadow = true;
+  scene.add(cone);
+}
+
+// Punto sulla superficie dell'albero
+const onTree = (y, a, out = 0.05) => {
+  const r = radiusAt(y) + 0.3 + out - ((y - BASE) % 0.62) * 0.25;
+  return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+};
+
+// Palline
+const ornColors = [0xd7263d, 0xffcc4d, 0xd9dde6, 0x2f6bff, 0xc2185b];
+const ornGeo = new THREE.SphereGeometry(1, 24, 16);
+for (let i = 0; i < 46; i++) {
+  const y = BASE + 0.25 + Math.random() * (TOP - BASE - 0.9);
+  const p = onTree(y, Math.random() * Math.PI * 2, 0.02);
+  const s = 0.1 + Math.random() * 0.07;
+  const m = new THREE.Mesh(ornGeo, new THREE.MeshStandardMaterial({
+    color: ornColors[i % ornColors.length], metalness: 0.75, roughness: 0.18
+  }));
+  m.position.copy(p);
+  m.scale.setScalar(s);
+  m.castShadow = true;
+  scene.add(m);
+}
+
+// Ghirlanda di lucine a spirale
+const N = 220;
+const bulbGeo = new THREE.SphereGeometry(0.045, 10, 8);
+const bulbMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, N);
+const palette = [new THREE.Color(1, .75, .3), new THREE.Color(1, .25, .25), new THREE.Color(.35, .6, 1), new THREE.Color(.4, 1, .5)];
+const base = [], phase = [];
+const dummy = new THREE.Object3D();
+for (let i = 0; i < N; i++) {
+  const t = i / N;
+  const y = BASE + 0.15 + t * (TOP - BASE - 0.55);
+  const a = t * Math.PI * 2 * 7.5;
+  dummy.position.copy(onTree(y, a, 0.08));
+  dummy.updateMatrix();
+  bulbs.setMatrixAt(i, dummy.matrix);
+  base.push(palette[i % palette.length].clone().multiplyScalar(3));
+  phase.push(Math.random() * Math.PI * 2);
+  bulbs.setColorAt(i, base[i]);
+}
+scene.add(bulbs);
+
+// Stella
+const star = new THREE.Shape();
+for (let i = 0; i < 10; i++) {
+  const r = i % 2 ? 0.2 : 0.48, a = i / 10 * Math.PI * 2 + Math.PI / 2;
+  i ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+}
+const starGeo = new THREE.ExtrudeGeometry(star, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2 });
+starGeo.center();
+const starMat = new THREE.MeshStandardMaterial({ color: 0xffd24d, emissive: 0xffb000, emissiveIntensity: 2.4, metalness: 0.6, roughness: 0.3 });
+const starMesh = new THREE.Mesh(starGeo, starMat);
+starMesh.position.y = TOP + 0.35;
+scene.add(starMesh);
+const starLight = new THREE.PointLight(0xffd27a, 4, 6, 1.5);
+starLight.position.copy(starMesh.position);
+scene.add(starLight);
+
+// Regali
+const gifts = [
+  [1.6, 0.9, 0xd7263d, 0xffcc4d, 0.7], [-1.5, 1.1, 0x2f6bff, 0xf4f1e8, 0.55],
+  [0.3, 1.9, 0xffcc4d, 0xd7263d, 0.5], [-0.6, -1.7, 0x1b8a4a, 0xffcc4d, 0.6],
+  [1.9, -0.6, 0xf4f1e8, 0xd7263d, 0.45], [-2.1, -0.3, 0xc2185b, 0xf4f1e8, 0.4]
+];
+const hitboxes = [];
+for (const [x, z, c, rib, s0] of gifts) {
+  const s = s0 * 1.15;
+  const g = new THREE.Group();
+  const bm = new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 });
+  const rm = new THREE.MeshStandardMaterial({ color: rib, roughness: 0.35, metalness: 0.3 });
+  const M = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; return m; };
+  // scatola
+  g.add(M(new THREE.BoxGeometry(s, s * 0.7, s), bm, s * 0.35));
+  g.add(M(new THREE.BoxGeometry(s * 1.02, s * 0.7, s * 0.16), rm, s * 0.35));
+  g.add(M(new THREE.BoxGeometry(s * 0.16, s * 0.7, s * 1.02), rm, s * 0.35));
+  // coperchio
+  const lid = new THREE.Group();
+  lid.add(M(new THREE.BoxGeometry(s * 1.08, s * 0.16, s * 1.08), bm, 0));
+  lid.add(M(new THREE.BoxGeometry(s * 1.1, s * 0.17, s * 0.16), rm, 0));
+  lid.add(M(new THREE.BoxGeometry(s * 0.16, s * 0.17, s * 1.1), rm, 0));
+  lid.add(M(new THREE.TorusKnotGeometry(s * 0.12, s * 0.035, 48, 6, 2, 3), rm, s * 0.18));
+  lid.position.y = s * 0.78;
+  g.add(lid);
+  // area cliccabile più grande (invisibile)
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(s * 1.7, s * 1.8, s * 1.7), new THREE.MeshBasicMaterial());
+  hit.visible = false;
+  hit.position.y = s * 0.6;
+  hit.userData.gift = g;
+  g.add(hit);
+  hitboxes.push(hit);
+  g.userData = { lid, lidY: lid.position.y };
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.random() * Math.PI;
+  scene.add(g);
+}
+
+// Neve
+const SN = 1800;
+const snowPos = new Float32Array(SN * 3), snowVel = new Float32Array(SN);
+for (let i = 0; i < SN; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 26;
+  snowPos[i * 3 + 1] = Math.random() * 14;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+  snowVel[i] = 0.4 + Math.random() * 0.6;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const flake = document.createElement('canvas');
+flake.width = flake.height = 32;
+{ const c = flake.getContext('2d'); const g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 32, 32); }
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+  size: 0.12, map: new THREE.CanvasTexture(flake), transparent: true, depthWrite: false, opacity: 0.9
+}));
+scene.add(snow);
+
+// Cielo stellato
+const skyN = 600, skyPos = new Float32Array(skyN * 3);
+for (let i = 0; i < skyN; i++) {
+  const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.42;
+  skyPos[i * 3] = 40 * Math.sin(ph) * Math.cos(th);
+  skyPos[i * 3 + 1] = 40 * Math.cos(ph);
+  skyPos[i * 3 + 2] = 40 * Math.sin(ph) * Math.sin(th);
+}
+const skyGeo = new THREE.BufferGeometry();
+skyGeo.setAttribute('position', new THREE.BufferAttribute(skyPos, 3));
+scene.add(new THREE.Points(skyGeo, new THREE.PointsMaterial({ size: 0.15, color: 0xffffff, fog: false })));
+
+// Post-processing: bagliore
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.5, 0.75);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const resize = () => {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.position.z = w < 600 ? 14 : 11;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', resize);
+resize();
+
+// Controlli
+const state = { luci: true, neve: true, gira: !reduce };
+const btn = (id, key, fn) => {
+  const b = document.getElementById(id);
+  b.setAttribute('aria-pressed', state[key]);
+  b.addEventListener('click', () => { state[key] = !state[key]; b.setAttribute('aria-pressed', state[key]); fn?.(); });
+};
+btn('bLuci', 'luci', () => {
+  bulbs.visible = state.luci;
+  starMat.emissiveIntensity = state.luci ? 2.4 : 0.2;
+  starLight.intensity = state.luci ? 4 : 0;
+  warm.intensity = state.luci ? 6 : 0.8;
+});
+btn('bNeve', 'neve', () => { snow.visible = state.neve; });
+btn('bGira', 'gira', () => { controls.autoRotate = state.gira; });
+
+// ---------- Lotteria ----------
+const S = (inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const premi = [
+  { p: 50, rar: 'Comune', col: '#7dd3fc', tit: 'Buono sul prossimo taglio', sub: '5 € di sconto',
+    svg: S(`<path d="M10 28h80v14a8 8 0 0 0 0 16v14H10V58a8 8 0 0 0 0-16z"/><path d="M64 32v36" stroke-width="3" stroke-dasharray="4 5"/><text x="37" y="59" text-anchor="middle" font-size="24" font-weight="800" fill="currentColor" stroke="none" font-family="Nunito,sans-serif">5€</text><circle cx="77" cy="42" r="4.5" stroke-width="3.5"/><circle cx="77" cy="58" r="4.5" stroke-width="3.5"/><path d="M80 45l7 12M80 55l7-12" stroke-width="3.5"/>`) },
+  { p: 20, rar: 'Raro', col: '#f472b6', tit: 'Prodotto in omaggio', sub: 'Del valore di 10 €',
+    svg: S(`<rect x="30" y="38" width="40" height="50" rx="9"/><rect x="41" y="26" width="18" height="12" rx="2"/><path d="M50 26c-10-14-20-6-12 0M50 26c10-14 20-6 12 0"/><text x="50" y="70" text-anchor="middle" font-size="19" font-weight="800" fill="currentColor" stroke="none" font-family="Nunito,sans-serif">10€</text>`) },
+  { p: 20, rar: 'Raro', col: '#fb923c', tit: 'Barba in omaggio', sub: 'Con il taglio capelli',
+    svg: S(`<path d="M24 30v16c0 26 12 40 26 42c14-2 26-16 26-42V30" /><path d="M24 46c8 4 14 2 18-2c4 3 12 3 16 0c4 4 10 6 18 2" fill="currentColor"/><path d="M36 52c5-5 10-5 14-1c4-4 9-4 14 1" stroke-width="4"/><path d="M42 66c5 3 11 3 16 0" stroke-width="4"/><path d="M38 72v10M50 74v10M62 72v10" stroke-width="3"/>`) },
+  { p: 8, rar: 'Epico', col: '#a78bfa', tit: 'Shampoo e maschera', sub: 'Il kit per i tuoi capelli',
+    svg: S(`<rect x="14" y="36" width="32" height="52" rx="8"/><path d="M30 36V24h14v6"/><path d="M22 52h16M22 60h12" stroke-width="3.5"/><rect x="54" y="58" width="34" height="30" rx="7"/><rect x="51" y="48" width="40" height="11" rx="4"/><circle cx="64" cy="30" r="5" stroke-width="3.5"/><circle cx="80" cy="22" r="7" stroke-width="3.5"/><circle cx="78" cy="38" r="3" stroke-width="3"/>`) },
+  { p: 2, rar: 'Leggendario', col: '#ffcc4d', tit: 'Acconciatura in omaggio', sub: 'Il premio più raro!',
+    svg: S(`<circle cx="40" cy="42" r="22"/><circle cx="40" cy="42" r="8" stroke-width="4"/><path d="M60 32h22v20H60"/><path d="M34 63l-7 25h15l5-23"/><path d="M88 34h6M89 42h8M88 50h6" stroke-width="4"/><path d="M14 16l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="currentColor" stroke-width="2"/>`) }
+];
+const estrai = () => {
+  let r = Math.random() * 100;
+  for (const pr of premi) { if ((r -= pr.p) < 0) return pr; }
+  return premi[0];
+};
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const pick = e => {
+  const b = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(hitboxes, false)[0]?.object.userData.gift;
+};
+let opening = null, down = null;
+const burst = new THREE.PointLight(0xfff0c0, 0, 7, 1.4);
+scene.add(burst);
+
+canvas.addEventListener('pointermove', e => { if (!opening) canvas.style.cursor = pick(e) ? 'pointer' : 'grab'; });
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!down || opening) return;
+  const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]);
+  down = null;
+  if (moved > 8) return;
+  const g = pick(e);
+  if (!g) return;
+  opening = { g, t0: clock.elapsedTime - (reduce ? 0.9 : 0), prize: estrai(), shown: false };
+  controls.autoRotate = false;
+  canvas.style.cursor = 'default';
+  burst.position.set(g.position.x, 0.9, g.position.z);
+});
+
+const win = document.getElementById('win'), card = document.getElementById('card');
+const reveal = ({ g, prize }) => {
+  card.style.setProperty('--c', prize.col);
+  document.getElementById('rar').textContent = `${prize.rar} · ${prize.p}%`;
+  document.getElementById('sym').innerHTML = prize.svg;
+  document.getElementById('ptit').textContent = prize.tit;
+  document.getElementById('psub').textContent = prize.sub;
+  document.getElementById('pdate').textContent = new Date().toLocaleDateString('it-IT');
+  win.hidden = false;
+  // il premio esce dal regalo: parte dalla sua posizione sullo schermo
+  const v = g.position.clone().setY(1).project(camera);
+  const dx = (v.x * 0.5) * innerWidth, dy = (-v.y * 0.5) * innerHeight;
+  if (reduce) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+  else {
+    card.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(.06) rotateY(720deg)`, opacity: 0 },
+      { offset: .25, opacity: 1 },
+      { offset: .7, transform: 'translate(0,-24px) scale(1.08) rotateY(0deg)' },
+      { offset: .85, transform: 'translate(0,6px) scale(.97)' },
+      { transform: 'none', opacity: 1 }
+    ], { duration: 1300, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    win.animate([{ background: 'rgba(3,8,20,0)' }, { background: 'rgba(3,8,20,.6)' }], { duration: 600 });
+    setTimeout(() => confetti(prize), 650);
+  }
+  document.getElementById('chiudi').focus({ preventScroll: true });
+};
+const chiudi = () => {
+  if (!opening) return;
+  const { g } = opening;
+  g.userData.lid.position.y = g.userData.lidY;
+  g.userData.lid.rotation.set(0, 0, 0);
+  g.rotation.z = 0; g.scale.setScalar(1);
+  burst.intensity = 0;
+  opening = null;
+  win.hidden = true;
+  controls.autoRotate = state.gira;
+};
+document.getElementById('chiudi').addEventListener('click', chiudi);
+win.addEventListener('click', e => { if (e.target === win) chiudi(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') chiudi(); });
+
+// Coriandoli
+const cf = document.getElementById('confetti'), cx = cf.getContext('2d');
+let bits = [];
+const confetti = prize => {
+  cf.width = innerWidth * devicePixelRatio; cf.height = innerHeight * devicePixelRatio;
+  const cols = [prize.col, '#ffcc4d', '#ffffff', '#d7263d', '#4ade80'];
+  const n = prize.p <= 2 ? 320 : prize.p <= 8 ? 220 : 150;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 10;
+    bits.push({ x: innerWidth / 2, y: innerHeight / 2 - 40, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 6,
+      r: Math.random() * Math.PI, vr: (Math.random() - .5) * .4, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4,
+      c: cols[i % cols.length], life: 1 });
+  }
+  if (bits.length === n) requestAnimationFrame(drawConfetti);
+};
+const drawConfetti = () => {
+  const d = devicePixelRatio;
+  cx.setTransform(d, 0, 0, d, 0, 0);
+  cx.clearRect(0, 0, innerWidth, innerHeight);
+  for (const b of bits) {
+    b.vy += 0.28; b.vx *= 0.985; b.x += b.vx; b.y += b.vy; b.r += b.vr; b.life -= 0.006;
+    cx.save(); cx.globalAlpha = Math.max(b.life, 0); cx.translate(b.x, b.y); cx.rotate(b.r);
+    cx.fillStyle = b.c; cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.r * 2))); cx.restore();
+  }
+  bits = bits.filter(b => b.life > 0 && b.y < innerHeight + 40);
+  if (bits.length) requestAnimationFrame(drawConfetti); else cx.clearRect(0, 0, innerWidth, innerHeight);
+};
+
+const animaRegalo = t => {
+  if (!opening) return;
+  const e = t - opening.t0, { g } = opening, lid = g.userData.lid;
+  if (e < 0.9) {
+    // il regalo trema
+    g.rotation.z = Math.sin(e * 45) * 0.1 * (0.4 + e);
+    g.scale.setScalar(1 + Math.sin(e * 30) * 0.04 + e * 0.1);
+    burst.intensity = e * 6;
+  } else {
+    // il coperchio salta via con un lampo di luce
+    g.rotation.z = 0;
+    const p = Math.min((e - 0.9) / 0.7, 1), ease = 1 - (1 - p) ** 3;
+    lid.position.y = g.userData.lidY + ease * 1.5;
+    lid.rotation.x = -ease * 1.3; lid.rotation.z = ease * 0.7;
+    g.scale.setScalar(1.09 - ease * 0.09);
+    burst.intensity = 40 * (1 - p) + 4;
+    if (!opening.shown && e > 1.05) { opening.shown = true; reveal(opening); }
+  }
+};
+
+document.getElementById('load').remove();
+
+const clock = new THREE.Clock();
+const tmp = new THREE.Color();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+
+  if (state.luci) {
+    for (let i = 0; i < N; i++) {
+      const k = reduce ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(t * 2.2 + phase[i]));
+      bulbs.setColorAt(i, tmp.copy(base[i]).multiplyScalar(k));
+    }
+    bulbs.instanceColor.needsUpdate = true;
+    if (!reduce) starLight.intensity = 3.5 + Math.sin(t * 3) * 0.8;
+  }
+  if (!reduce) starMesh.rotation.y = t * 0.8;
+
+  if (state.neve && !reduce) {
+    for (let i = 0; i < SN; i++) {
+      let y = snowPos[i * 3 + 1] - snowVel[i] * dt;
+      if (y < 0) y += 14;
+      snowPos[i * 3 + 1] = y;
+      snowPos[i * 3] += Math.sin(t + i) * 0.003;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
+
+  animaRegalo(t);
+  controls.update();
+  composer.render();
+});
+}
+</script>
+</body>
+</html>
